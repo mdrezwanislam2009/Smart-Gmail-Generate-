@@ -1,0 +1,127 @@
+from aiogram import Bot, Dispatcher, types
+from aiogram.utils import executor
+from aiogram.types import (
+    ReplyKeyboardMarkup,
+    KeyboardButton,
+    InlineKeyboardMarkup,
+    InlineKeyboardButton,
+    InputFile
+)
+import random, asyncio
+
+# 🔐 তোমার বটের টোকেন বসাও নিচে
+TOKEN = "YOUR_BOT_TOKEN_HERE"
+
+bot = Bot(token=TOKEN)
+dp = Dispatcher(bot)
+
+# 🎨 কিবোর্ড ডিজাইন
+main_menu = ReplyKeyboardMarkup(resize_keyboard=True)
+main_menu.add(KeyboardButton("🚀 Generate Mail Variations"))
+main_menu.add(KeyboardButton("ℹ️ Help"), KeyboardButton("👨‍💻 About"))
+
+# 🧠 Function: মেইল জেনারেটর
+def generate_emails(email, count=100):
+    local, domain = email.split('@')
+    variations = set()
+    while len(variations) < count:
+        mixed = ''.join(
+            c.upper() if random.choice([True, False]) else c.lower()
+            for c in local
+        )
+        variations.add(f"{mixed}@{domain}")
+    return list(variations)
+
+# 🎬 Start কমান্ড
+@dp.message_handler(commands=['start'])
+async def start(msg: types.Message):
+    await msg.answer(
+        "👋 **Welcome to Smart Mail Generator Bot!**\n\n"
+        "💌 আমি এমন মেইল বানাতে পারি যা দেখতে একদম আলাদা কিন্তু আসল Gmail একই থাকে।\n"
+        "✅ তুমি শুধু তোমার Gmail দাও, আমি তার ১০০টা ইউনিক কপি বানিয়ে দিব!\n\n"
+        "👇 নিচের মেনু থেকে শুরু করো:",
+        parse_mode="Markdown",
+        reply_markup=main_menu
+    )
+
+# 📘 Help
+@dp.message_handler(lambda msg: msg.text == "ℹ️ Help")
+async def help(msg: types.Message):
+    await msg.answer(
+        "🧾 ব্যবহার পদ্ধতি:\n\n"
+        "1️⃣ নিচের ‘🚀 Generate Mail Variations’ বাটনে চাপ দাও।\n"
+        "2️⃣ তোমার Gmail লিখো (যেমন: `rejoanislam49@gmail.com`).\n"
+        "3️⃣ আমি সাথে সাথে ১০০টা ভিন্ন কেসের version বানিয়ে দিব।\n\n"
+        "তুমি `/generate yourmail@gmail.com 150` লিখেও করতে পারো 🔥",
+        parse_mode="Markdown"
+    )
+
+# 👨‍💻 About
+@dp.message_handler(lambda msg: msg.text == "👨‍💻 About")
+async def about(msg: types.Message):
+    await msg.answer(
+        "🤖 **Smart Mail Generator Bot v2.0**\n"
+        "💡 Developed by Rezwan & Adnan\n"
+        "🔰 Unique random-case email generator\n"
+        "📂 Supports file export & instant preview!\n\n"
+        "🚀 Stay tuned for v3 with AI-based smart mail styling ✨",
+        parse_mode="Markdown"
+    )
+
+# 🚀 Generate button
+@dp.message_handler(lambda msg: msg.text == "🚀 Generate Mail Variations")
+async def ask_email(msg: types.Message):
+    await msg.answer("✍️ দয়া করে তোমার Gmail দাও (যেমন: `rejoanislam49@gmail.com`)")
+
+# 📧 Gmail detect হলে
+@dp.message_handler(lambda msg: '@gmail.com' in msg.text.lower())
+async def process_email(msg: types.Message):
+    email = msg.text.strip()
+    wait_msg = await msg.answer("🪄 Generating unique mails... Please wait 2 seconds ⏳")
+    await asyncio.sleep(2)
+
+    # 100-200 variation বানায়
+    variations = generate_emails(email, 150)
+    preview = "\n".join(variations[:10])
+
+    # Variation গুলো ফাইলে লিখে নেয়
+    filename = "generated_emails.txt"
+    with open(filename, "w") as f:
+        f.write("\n".join(variations))
+
+    # Inline button
+    btns = InlineKeyboardMarkup().add(
+        InlineKeyboardButton("📥 Download All", callback_data="download_file")
+    )
+
+    await msg.answer(
+        f"✅ **Success!**\n\n"
+        f"🔹 Total variations: `{len(variations)}`\n"
+        f"🔹 Original mail: `{email}`\n\n"
+        f"🔍 **Preview:**\n{preview}\n\n"
+        f"👇 Download full list নিচে:",
+        parse_mode="Markdown",
+        reply_markup=btns
+    )
+    await wait_msg.delete()
+
+@dp.callback_query_handler(lambda c: c.data == "download_file")
+async def send_file(callback: types.CallbackQuery):
+    file = InputFile("generated_emails.txt")
+    await callback.message.answer_document(file, caption="📂 তোমার Generated Email List")
+    await callback.answer("✅ File sent successfully!")
+
+# 🧾 /generate কমান্ড
+@dp.message_handler(commands=['generate'])
+async def generate_command(msg: types.Message):
+    try:
+        parts = msg.text.split()
+        email = parts[1]
+        count = int(parts[2]) if len(parts) > 2 else 100
+        count = min(count, 300)  # সর্বোচ্চ ৩০০
+        variations = generate_emails(email, count)
+        await msg.reply("\n".join(variations))
+    except:
+        await msg.reply("⚠️ ব্যবহার করো:\n`/generate yourmail@gmail.com 50`", parse_mode="Markdown")
+
+executor.start_polling(dp, skip_updates=True)
